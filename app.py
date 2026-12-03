@@ -1,47 +1,49 @@
-from flask import Flask, render_template, request
+import os
+
 import requests
+from flask import Flask, render_template, request
 
 app = Flask(__name__)
+
+# The API key is read from an environment variable so it is never committed to GitHub.
+API_KEY = os.environ.get("OPENWEATHER_API_KEY")
+BASE_URL = "https://api.openweathermap.org/data/2.5/weather"
+
 
 @app.route("/", methods=["GET", "POST"])
 def home():
     weather = None
     message = None
 
-    print("✅ Flask route hit!")  
-
     if request.method == "POST":
-        city = request.form.get("city")
-        print("📍 City entered:", city)  
+        city = request.form.get("city", "").strip()
 
-        api_key = "dac0bfa034b6ca0be5f9e1f6ad92c5e2"
-        url = f"http://api.openweathermap.org/data/2.5/weather?q={city}&appid={api_key}&units=metric"
-        print("🌐 Requesting:", url)
+        if not API_KEY:
+            message = "Missing API key. Set the OPENWEATHER_API_KEY environment variable."
+        elif not city:
+            message = "Please enter a city name."
+        else:
+            try:
+                response = requests.get(
+                    BASE_URL,
+                    params={"q": city, "appid": API_KEY, "units": "metric"},
+                    timeout=10,
+                )
+                data = response.json()
 
-        try:
-            response = requests.get(url)
-            print("🔢 Status Code:", response.status_code)
-            data = response.json()
-            print("🧾 Data received:", data)
-
-            if response.status_code == 200 and "main" in data:
-                weather = {
-                    "city": data["name"],
-                    "temp": data["main"]["temp"],
-                    "desc": data["weather"][0]["description"].title()
-                }
-                print("✅ Parsed weather:", weather)
-            else:
-                message = "City not found or invalid response."
-                print("⚠️ Error:", message)
-        except Exception as e:
-            message = f"Error: {e}"
-            print("🚨 Exception:", message)
+                if response.status_code == 200 and "main" in data:
+                    weather = {
+                        "city": data["name"],
+                        "temp": data["main"]["temp"],
+                        "desc": data["weather"][0]["description"].title(),
+                    }
+                else:
+                    message = "City not found or invalid response."
+            except requests.RequestException as e:
+                message = f"Error: {e}"
 
     return render_template("index.html", weather=weather, message=message)
 
 
 if __name__ == "__main__":
     app.run(debug=True)
-
-
